@@ -1,65 +1,208 @@
-import Image from "next/image";
+"use client";
+
+import { useEffect, useState } from "react";
 
 export default function Home() {
+  const [data, setData] = useState([]);
+  const [modalOpen, setModalOpen] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [formData, setFormData] = useState({
+    agentName: "",
+    amount: "",
+    numberOfSales: ""
+  });
+
+  // IMPORTANT: make sure this matches your actual Render backend URL
+  const API_URL = process.env.NEXT_PUBLIC_API_URL;
+
+  const fetchLeaderboard = async () => {
+    try {
+      if (!API_URL) {
+        console.error("NEXT_PUBLIC_API_URL is not defined");
+        return;
+      }
+
+      setLoading(true);
+
+      const res = await fetch(`${API_URL}/api/leaderboard`, {
+        cache: "no-store"
+      });
+
+      if (!res.ok) {
+        throw new Error("Failed to fetch leaderboard");
+      }
+
+      const result = await res.json();
+      setData(result?.data || []);
+    } catch (error) {
+      console.error("Fetch error:", error);
+      setData([]);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchLeaderboard();
+  }, []);
+
+  const totalSales =
+    data.reduce((acc, item) => acc + (item.totalDeals || 0), 0);
+
+  const totalAmount =
+    data.reduce((acc, item) => acc + (item.totalAmount || 0), 0);
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+
+    try {
+      if (!API_URL) {
+        alert("API URL not configured");
+        return;
+      }
+
+      const res = await fetch(`${API_URL}/api/sales`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          agentName: formData.agentName,
+          amount: Number(formData.amount),
+          numberOfSales: Number(formData.numberOfSales)
+        })
+      });
+
+      if (!res.ok) {
+        throw new Error("Failed to add sale");
+      }
+
+      // Clear form
+      setFormData({
+        agentName: "",
+        amount: "",
+        numberOfSales: ""
+      });
+
+      setModalOpen(false);
+
+      // Refresh leaderboard
+      await fetchLeaderboard();
+
+    } catch (error) {
+      console.error("Submit error:", error);
+      alert("Failed to submit sale");
+    }
+  };
+
   return (
-    <div className="flex min-h-screen items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex min-h-screen w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.js file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
+    <div className="min-h-screen bg-[#0f172a] flex items-center justify-center p-10">
+      <div className="w-full max-w-xl">
+        <div className="bg-white text-black rounded-xl shadow-lg p-6">
+
+          <div className="flex justify-between items-center mb-4">
+            <h2 className="text-xl font-bold">
+              📊 Today's Leaderboard
+            </h2>
+
+            <button
+              onClick={() => setModalOpen(true)}
+              className="bg-[#1e40af] text-white px-4 py-1 rounded hover:bg-[#1d4ed8] transition"
             >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
+              + Add Sales
+            </button>
+          </div>
+
+          <div className="text-sm text-gray-700 mb-4">
+            Total Sales: {totalSales} | Total Amount: Rs. {totalAmount}
+          </div>
+
+          {loading ? (
+            <div className="text-gray-500 text-sm">Loading...</div>
+          ) : data.length === 0 ? (
+            <div className="text-gray-500 text-sm">
+              No sales recorded yet.
+            </div>
+          ) : (
+            data.map((agent) => (
+              <div
+                key={agent._id || agent.rank}
+                className="bg-gradient-to-r from-blue-600 to-blue-500 text-white p-4 rounded-lg mb-3 shadow"
+              >
+                <div className="font-semibold">
+                  #{agent.rank} {agent.agentName}
+                </div>
+
+                <div className="text-sm mt-1 opacity-90">
+                  📄 {agent.totalDeals} sales | 💰 Rs. {agent.totalAmount}
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+      </div>
+
+      {modalOpen && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center">
+          <div className="bg-white text-black rounded-xl p-6 w-96 shadow-xl relative">
+
+            <button
+              onClick={() => setModalOpen(false)}
+              className="absolute top-2 right-3 text-gray-600 text-lg"
             >
-              Learning
-            </a>{" "}
-            center.
-          </p>
+              ✕
+            </button>
+
+            <h3 className="text-lg font-bold mb-4">
+              Add Sales
+            </h3>
+
+            <form onSubmit={handleSubmit} className="space-y-3">
+
+              <input
+                type="text"
+                placeholder="Agent Name"
+                className="w-full border border-gray-300 p-2 rounded"
+                value={formData.agentName}
+                onChange={(e) =>
+                  setFormData({ ...formData, agentName: e.target.value })
+                }
+                required
+              />
+
+              <input
+                type="number"
+                placeholder="Amount"
+                className="w-full border border-gray-300 p-2 rounded"
+                value={formData.amount}
+                onChange={(e) =>
+                  setFormData({ ...formData, amount: e.target.value })
+                }
+                required
+              />
+
+              <input
+                type="number"
+                placeholder="Number of Sales"
+                className="w-full border border-gray-300 p-2 rounded"
+                value={formData.numberOfSales}
+                onChange={(e) =>
+                  setFormData({
+                    ...formData,
+                    numberOfSales: e.target.value
+                  })
+                }
+                required
+              />
+
+              <button className="w-full bg-[#1e40af] text-white py-2 rounded hover:bg-[#1d4ed8] transition">
+                Submit
+              </button>
+
+            </form>
+          </div>
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
+      )}
     </div>
   );
 }
